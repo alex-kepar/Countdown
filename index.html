@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Countdown Timer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100%;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: 'Arial', sans-serif;
+            overflow: hidden;
+        }
+
+        .countdown-container {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            flex: 1;
+            width: 100%;
+            padding: 0;
+            min-height: 0;
+        }
+
+        .countdown-display {
+            /* "MM:SS" in monospace is ~3em wide; fit to width or available height */
+            font-size: min(31vw, 62vh);
+            font-weight: bold;
+            color: white;
+            text-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            font-family: 'Courier New', monospace;
+            line-height: 1;
+            white-space: nowrap;
+        }
+
+        .phase-label {
+            font-size: 36px;
+            color: rgba(255, 255, 255, 0.8);
+            margin-top: 0;
+            font-weight: 300;
+            letter-spacing: 2px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            padding: 20px;
+            width: 100%;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 15px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            min-width: 140px;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        #startBtn {
+            background-color: #4CAF50;
+            color: white;
+        }
+
+        #startBtn:hover:not(:disabled) {
+            background-color: #45a049;
+            box-shadow: 0 6px 20px rgba(76, 175, 80, 0.4);
+        }
+
+        #stopBtn {
+            background-color: #f44336;
+            color: white;
+        }
+
+        #stopBtn:hover:not(:disabled) {
+            background-color: #da190b;
+            box-shadow: 0 6px 20px rgba(244, 67, 54, 0.4);
+        }
+
+        #resumeBtn {
+            background-color: #2196F3;
+            color: white;
+        }
+
+        #resumeBtn:hover:not(:disabled) {
+            background-color: #0b7dda;
+            box-shadow: 0 6px 20px rgba(33, 150, 243, 0.4);
+        }
+
+        @media (max-width: 768px) {
+            .phase-label {
+                font-size: 24px;
+            }
+
+            button {
+                padding: 12px 30px;
+                font-size: 16px;
+                min-width: 120px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .phase-label {
+                font-size: 18px;
+            }
+
+            button {
+                padding: 10px 20px;
+                font-size: 14px;
+                min-width: 100px;
+            }
+
+            .controls {
+                gap: 10px;
+                padding: 20px 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="countdown-container">
+        <div class="countdown-display" id="display">04:00</div>
+        <div class="phase-label" id="phaseLabel">Climbing</div>
+    </div>
+
+    <div class="controls">
+        <button id="startBtn">Start</button>
+        <button id="stopBtn" disabled>Stop</button>
+        <button id="resumeBtn" disabled>Resume</button>
+    </div>
+
+    <script>
+        // Timer state
+        const PHASE1_DURATION = 4 * 60; // 4 minutes in seconds
+        const PHASE2_DURATION = 15; // 15 seconds
+        const LEAD_IN_DURATION = 5; // "Starting in N…" before Climbing
+        const TICK_SECONDS = 3; // beep on each of the last 3 seconds of a countdown
+        
+        // 0 = lead-in, 1 = Climbing, 2 = Shifting
+        let currentPhase = 1;
+        let timeRemaining = PHASE1_DURATION;
+        let isRunning = false;
+        let isPaused = false;
+        let timerInterval = null;
+
+        // DOM elements
+        const displayElement = document.getElementById('display');
+        const phaseLabelElement = document.getElementById('phaseLabel');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const resumeBtn = document.getElementById('resumeBtn');
+
+        // Format time as MM:SS
+        function formatTime(seconds) {
+            const minutes = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            return `${minutes.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        // Update the display
+        function updateDisplay() {
+            displayElement.textContent = formatTime(timeRemaining);
+        }
+
+        // Update phase label
+        function updatePhaseLabel() {
+            if (currentPhase === 0) {
+                phaseLabelElement.textContent = `Starting in ${timeRemaining}…`;
+            } else if (currentPhase === 1) {
+                phaseLabelElement.textContent = 'Climbing';
+            } else {
+                phaseLabelElement.textContent = 'Shifting';
+            }
+        }
+
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // Tone generator; if slideToFreq is set, pitch glides smoothly to it.
+        // If release is set, the tone holds full volume and fades out only over the last `release` seconds.
+        function beep({ freq = 880, slideToFreq = null, duration = 0.4, type = 'triangle', volume = 0.5, delay = 0, release = null } = {}) {
+            initAudio();
+            const now = audioCtx.currentTime + delay;
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, now);
+            if (slideToFreq) {
+                osc.frequency.exponentialRampToValueAtTime(slideToFreq, now + duration * 0.8);
+            }
+
+            // Short attack avoids an audible click at the start
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+            if (release) {
+                gain.gain.setValueAtTime(volume, now + duration - release);
+            }
+            gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start(now);
+            osc.stop(now + duration + 0.02);
+        }
+
+        // Countdown cues, measured from the reference recording:
+        // steady sine tones, 0.5 s long, ~0.7 peak level, cut off with a ~10 ms fade
+        function playTick() {
+            beep({ freq: 440, duration: 0.5, type: 'sine', volume: 0.7, release: 0.01 });
+        }
+
+        function playPhaseStart() {
+            beep({ freq: 519, duration: 0.51, type: 'sine', volume: 0.7, release: 0.01 });
+        }
+
+        function startCountdown() {
+            isRunning = true;
+            isPaused = false;
+            startBtn.disabled = true;
+            stopBtn.disabled = false;
+            resumeBtn.disabled = true;
+
+            timerInterval = setInterval(() => {
+                timeRemaining--;
+
+                if (timeRemaining > 0) {
+                    if (timeRemaining <= TICK_SECONDS) {
+                        playTick();
+                    }
+                    updateDisplay();
+                    updatePhaseLabel();
+                    return;
+                }
+
+                // Lead-in and Shifting go to Climbing; Climbing goes to Shifting
+                currentPhase = currentPhase === 1 ? 2 : 1;
+                timeRemaining = currentPhase === 1 ? PHASE1_DURATION : PHASE2_DURATION;
+                updatePhaseLabel();
+                updateDisplay();
+                playPhaseStart();
+            }, 1000);
+        }
+
+        // Stop (pause) the countdown
+        function stopCountdown() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+            }
+            isRunning = false;
+            isPaused = true;
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+            resumeBtn.disabled = false;
+        }
+
+        // Resume the countdown
+        function resumeCountdown() {
+            if (isPaused) {
+                startCountdown();
+            }
+        }
+
+        // Reset to initial state
+        function reset() {
+            if (timerInterval) {
+                clearInterval(timerInterval);
+            }
+            currentPhase = 1;
+            timeRemaining = PHASE1_DURATION;
+            isRunning = false;
+            isPaused = false;
+            startBtn.disabled = false;
+            stopBtn.disabled = true;
+            resumeBtn.disabled = true;
+            updateDisplay();
+            updatePhaseLabel();
+        }
+
+        // Event listeners
+        startBtn.addEventListener('click', () => {
+            reset();
+            // Create audio inside the tap so mobile browsers allow sound
+            initAudio();
+            currentPhase = 0;
+            timeRemaining = LEAD_IN_DURATION;
+            updateDisplay();
+            updatePhaseLabel();
+            startCountdown();
+        });
+
+        stopBtn.addEventListener('click', stopCountdown);
+        resumeBtn.addEventListener('click', resumeCountdown);
+
+        // Initialize display
+        updateDisplay();
+        updatePhaseLabel();
+    </script>
+</body>
+</html>
