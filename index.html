@@ -214,14 +214,33 @@
 
         let audioCtx = null;
 
+        // iOS 17+: use the "playback" audio category so sound plays even when the silent switch is on
+        if (navigator.audioSession) {
+            navigator.audioSession.type = 'playback';
+        }
+
         function initAudio() {
             if (!audioCtx) {
                 audioCtx = new (window.AudioContext || window.webkitAudioContext)();
             }
-            if (audioCtx.state === 'suspended') {
+            // iOS may leave the context 'suspended' or 'interrupted' (e.g. after a call)
+            if (audioCtx.state !== 'running') {
                 audioCtx.resume();
             }
         }
+
+        // Must run inside a tap: iOS only unlocks audio when a sound starts during a user gesture
+        function unlockAudio() {
+            initAudio();
+            const source = audioCtx.createBufferSource();
+            source.buffer = audioCtx.createBuffer(1, 1, 22050);
+            source.connect(audioCtx.destination);
+            source.start(0);
+        }
+
+        ['touchend', 'click'].forEach(evt =>
+            document.addEventListener(evt, unlockAudio, { passive: true })
+        );
 
         // Tone generator; if slideToFreq is set, pitch glides smoothly to it.
         // If release is set, the tone holds full volume and fades out only over the last `release` seconds.
@@ -329,8 +348,7 @@
         // Event listeners
         startBtn.addEventListener('click', () => {
             reset();
-            // Create audio inside the tap so mobile browsers allow sound
-            initAudio();
+            unlockAudio();
             currentPhase = 0;
             timeRemaining = LEAD_IN_DURATION;
             updateDisplay();
