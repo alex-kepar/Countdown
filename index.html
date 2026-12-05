@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Countdown Timer</title>
     <style>
         * {
@@ -11,9 +11,16 @@
             box-sizing: border-box;
         }
 
+        html {
+            height: 100%;
+            background: #764ba2;
+        }
+
         body {
             width: 100%;
             height: 100vh;
+            /* Visible viewport height: excludes mobile Safari's toolbars */
+            height: 100dvh;
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -37,6 +44,7 @@
         .countdown-display {
             /* "MM:SS" in monospace is ~3em wide; fit to width or available height */
             font-size: min(31vw, 62vh);
+            font-size: min(31vw, 62dvh);
             font-weight: bold;
             color: white;
             text-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
@@ -58,8 +66,11 @@
             gap: 20px;
             justify-content: center;
             padding: 20px;
+            /* Keep buttons above the iPhone home indicator */
+            padding-bottom: max(20px, env(safe-area-inset-bottom));
             width: 100%;
             flex-wrap: wrap;
+            flex-shrink: 0;
         }
 
         button {
